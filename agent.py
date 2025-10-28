@@ -222,20 +222,54 @@ class AgentMinimax(joc.Viatger):
             d_opp = abs(p_opp[0] - desti[0]) + abs(p_opp[1] - desti[1])
             return d_opp - d_me
 
+        def heuristica_adv(p_me: Tuple[int, int], p_opp: Tuple[int, int], walls: Set[Tuple[int, int]]) -> int:
+            d_me = abs(p_me[0] - desti[0]) + abs(p_me[1] - desti[1])
+            d_opp = abs(p_opp[0] - desti[0]) + abs(p_opp[1] - desti[1])
+
+            blocked_me = parets | set(walls) | {p_opp}
+            blocked_opp = parets | set(walls) | {p_me}
+
+            def inb(p: Tuple[int, int]) -> bool:
+                return 0 <= p[0] < mida[0] and 0 <= p[1] < mida[1]
+
+            def mobility(pos: Tuple[int, int], blocked: Set[Tuple[int, int]]) -> int:
+                m = 0
+                for dd in dirs:
+                    dx, dy = joc.Laberint.MOVS[dd]
+                    p1 = (pos[0] + dx, pos[1] + dy)
+                    p2 = (pos[0] + 2 * dx, pos[1] + 2 * dy)
+                    if inb(p1) and p1 not in blocked:
+                        m += 1
+                    if inb(p2) and p2 not in blocked:
+                        m += 1
+                return m
+
+            mob_me = mobility(p_me, blocked_me)
+            mob_opp = mobility(p_opp, blocked_opp)
+
+            return (d_opp - d_me) * 10 + (mob_me - mob_opp)
+
         def genera_movs(pos_act: Tuple[int, int], pos_altre: Tuple[int, int], walls: Set[Tuple[int, int]]):
             blocked = parets | set(walls) | {pos_altre}
-            movs: List[Tuple[str, str, Tuple[int, int]]] = []
+            # Cada moviment és (accio, direccio, nova_pos, nova_paret)
+            movs: List[Tuple[str, str, Tuple[int, int], Tuple[int, int]]] = []
             for d in dirs:
                 dx, dy = joc.Laberint.MOVS[d]
-                # BOTAR primer (per prioritzar si hi ha empat)
+
+                # BOTAR (prioritzar a igualtat)
                 p2 = (pos_act[0] + 2 * dx, pos_act[1] + 2 * dy)
                 if in_bounds(p2) and p2 not in blocked:
-                    movs.append(("BOTAR", d, p2))
+                    movs.append(("BOTAR", d, p2, pos_act))
 
                 # MOURE
                 p1 = (pos_act[0] + dx, pos_act[1] + dy)
                 if in_bounds(p1) and p1 not in blocked:
-                    movs.append(("MOURE", d, p1))
+                    movs.append(("MOURE", d, p1, pos_act))
+
+                # POSAR_PARET (no sobre el destí per no bloquejar-lo completament)
+                w1 = (pos_act[0] + dx, pos_act[1] + dy)
+                if in_bounds(w1) and w1 not in blocked and w1 != desti:
+                    movs.append(("POSAR_PARET", d, pos_act, w1))
 
             return movs
 
@@ -253,13 +287,18 @@ class AgentMinimax(joc.Viatger):
             if pos_opp_c == desti:
                 return -INF
             if depth == 0:
-                return heuristica(pos_me_c, pos_opp_c)
+                return heuristica_adv(pos_me_c, pos_opp_c, walls_set)
 
             if max_turn:
                 best = -INF
-                for acc, d, np in genera_movs(pos_me_c, pos_opp_c, walls_set):
-                    next_walls = frozenset(walls_set | {pos_me_c})
-                    val = mm(np, pos_opp_c, next_walls, depth - 1, False, alpha, beta)
+                for acc, d, np, new_wall in genera_movs(pos_me_c, pos_opp_c, walls_set):
+                    if acc == "POSAR_PARET":
+                        next_pos_me = pos_me_c
+                        next_walls = frozenset(walls_set | {new_wall})
+                    else:
+                        next_pos_me = np
+                        next_walls = frozenset(walls_set | {new_wall})
+                    val = mm(next_pos_me, pos_opp_c, next_walls, depth - 1, False, alpha, beta)
                     if val > best:
                         best = val
                     if best > alpha:
@@ -269,9 +308,14 @@ class AgentMinimax(joc.Viatger):
                 return best
             else:
                 best = INF
-                for acc, d, np in genera_movs(pos_opp_c, pos_me_c, walls_set):
-                    next_walls = frozenset(walls_set | {pos_opp_c})
-                    val = mm(pos_me_c, np, next_walls, depth - 1, True, alpha, beta)
+                for acc, d, np, new_wall in genera_movs(pos_opp_c, pos_me_c, walls_set):
+                    if acc == "POSAR_PARET":
+                        next_pos_opp = pos_opp_c
+                        next_walls = frozenset(walls_set | {new_wall})
+                    else:
+                        next_pos_opp = np
+                        next_walls = frozenset(walls_set | {new_wall})
+                    val = mm(pos_me_c, next_pos_opp, next_walls, depth - 1, True, alpha, beta)
                     if val < best:
                         best = val
                     if best < beta:
