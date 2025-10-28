@@ -329,8 +329,14 @@ class AgentMinimax(joc.Viatger):
         millor_accio: Tuple[str, str] | None = None
         walls0 = frozenset()
 
-        for acc, d, np in genera_movs(pos_me, pos_opp, set()):
-            val = mm(np, pos_opp, frozenset({pos_me}), self.__prof - 1, False, -INF, INF)
+        for acc, d, np, new_wall in genera_movs(pos_me, pos_opp, set()):
+            if acc == "POSAR_PARET":
+                next_pos_me = pos_me
+                walls0 = frozenset({new_wall})
+            else:
+                next_pos_me = np
+                walls0 = frozenset({pos_me})
+            val = mm(next_pos_me, pos_opp, walls0, self.__prof - 1, False, -INF, INF)
             if val > millor_val:
                 millor_val = val
                 millor_accio = (acc, d)
